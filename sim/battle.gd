@@ -23,6 +23,8 @@ const REACTION_MIN := 2
 const REACTION_MAX := 3
 ## 공격 태세 부대가 멈춰 서는 거리 (교전 거리 대비). 보병은 끝까지 붙어 근접전에 들어간다.
 const ATTACK_CLOSE_FRACTION := 0.3
+## 움직이면서 쏠 때 명중률 배수의 기본값. 무기마다 "moving_accuracy" 로 따로 정한다.
+## 보병·전차는 태세와 상관없이 가면서도 쏜다 (전개해야 하는 포만 멈춰야 쏜다).
 const MOVING_ACCURACY := 0.5
 ## 움직이는 표적을 쏠 때 명중률 배수.
 const MOVING_TARGET_ACCURACY := 0.6
@@ -257,6 +259,12 @@ func _move() -> void:
 			u.hold_reason = "melee"
 			_settle(u)
 			continue
+		if not retreating and _short_halt(u):
+			# 공격 태세: 주무기가 장전돼 있고 쏠 적이 있으면 이번 1초는 서서 쏜다 (전차의 단정지 사격,
+			# 보병의 사격과 기동). 장전하는 동안 다시 나아간다. 돌파 태세는 서지 않고 가면서 쏜다.
+			u.hold_reason = "short_halt"
+			_settle(u)
+			continue
 		var speed := _speed(u) / 60.0
 		if u.is_suppressed():
 			speed *= 0.5
@@ -284,6 +292,28 @@ func _move() -> void:
 		if u.type.setup_ticks > 0:
 			u.deployed = false
 			u.setup_left = u.type.setup_ticks
+
+
+## 공격 태세로 나아가는 부대가 이번 틱 멈춰 서서 쏠지: 주무기(가장 센 직사 무기)가 장전돼 있고
+## 그 무기로 쏠 적이 있을 때. 그래서 주무기는 거의 서서 쏘고, 장전하는 동안 걷는다.
+func _short_halt(u: BattleUnit) -> bool:
+	if u.stance != BattleUnit.Stance.ATTACK or u.type.setup_ticks > 0:
+		return false
+	var main := primary_weapon(u.type)
+	if main == null or u.cooldowns[main.id] > 0 or u.weapon_count(main) == 0 or in_melee(u):
+		return false
+	return _pick_direct_target(u, main) != null
+
+
+## 가장 센 직사 무기 (보병은 소총, 전차는 주포).
+static func primary_weapon(t: UnitType) -> WeaponType:
+	var best: WeaponType = null
+	for w in t.weapons:
+		if w.indirect or w.close_at:
+			continue
+		if best == null or w.damage > best.damage:
+			best = w
+	return best
 
 
 ## 공격 명령을 받은 부대가 향할 곳. 표적이 최대 사거리 안에 보이면 null (서서 쏜다).
@@ -614,7 +644,7 @@ func _fire_direct(u: BattleUnit, w: WeaponType, n: int, hits: Array[Dictionary])
 	var d := distance_between(u, target)
 	var acc: float = w.accuracy_at(d) * Morale.ACCURACY[u.state()]
 	if u.moved_this_tick:
-		acc *= MOVING_ACCURACY
+		acc *= w.moving_accuracy
 	if target.moved_this_tick:
 		acc *= MOVING_TARGET_ACCURACY
 	if not can_see(u, target):
@@ -648,7 +678,7 @@ func _fire_direct(u: BattleUnit, w: WeaponType, n: int, hits: Array[Dictionary])
 			"gun":
 				if rng.randf() < acc:
 					var shield: float = e["shield"] if Combat.hit_side(target.center, target.facing, u.center) == "front" else 0.0
-					var res := Combat.armored_hit(rng, w.damage, w.pen_at(d), shield)
+					var res := Combat.gun_hit(rng, w.damage, w.pen_at(d), e["armor"] + shield)
 					hits.append(_hit(target, idx, res["damage"], 0.0, u, false))
 	return true
 
@@ -918,9 +948,10 @@ func _explode(s: Dictionary, hits: Array[Dictionary]) -> void:
 				if rng.randf() < chance:
 					hits.append(_hit(u, i, w.damage, 0.0, s["attacker"], false))
 			elif rng.randf() < 0.5 * factor:
-				var armor := u.type.armor_side() if e["kind"] == "vehicle" else 0.0
-				var res := Combat.armored_hit(rng, w.damage, w.pen_near, armor)
-				hits.append(_hit(u, i, res["damage"], 0.0, s["attacker"], false))
+				var res := Combat.armored_hit(rng, w.damage, w.pen_near, u.type.armor_side()) if e["kind"] == "vehicle" \
+					else Combat.gun_hit(rng, w.damage, w.pen_near, e["armor"])
+				if res["damage"] > 0.0:
+					hits.append(_hit(u, i, res["damage"], 0.0, s["attacker"], false))
 
 
 static func _cheb(a: Vector2i, b: Vector2i) -> int:
@@ -947,6 +978,10 @@ func _apply(hits: Array[Dictionary]) -> void:
 					losses[t] = losses.get(t, 0) + 1
 					if e["kind"] == "gun":
 						t.turn_log["lost_guns"] = t.turn_log.get("lost_guns", 0) + 1
+						if h["attacker"] != null:
+							var gb: Dictionary = t.turn_log.get("guns_by", {})
+							gb[h["attacker"].type.name] = gb.get(h["attacker"].type.name, 0) + 1
+							t.turn_log["guns_by"] = gb
 					if h["attacker"] != null:
 						var by: Dictionary = t.turn_log.get("by", {})
 						var who: String = h["attacker"].type.name if h["attacker"].side != t.side else "아군 포격"

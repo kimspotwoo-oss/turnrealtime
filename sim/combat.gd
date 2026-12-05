@@ -25,6 +25,14 @@ static func armored_hit(rng: RandomNumberGenerator, damage: float, pen: float, a
 	return {"damage": damage if penetrated else damage * RICOCHET_FRACTION, "penetrated": penetrated}
 
 
+## 포(대전차포·박격포) 한 번 명중의 피해. 포는 쇳덩이라 장갑을 뚫는 탄만 망가뜨린다:
+## 뚫지 못하면 피해가 없다 (전차와 달리 도탄 피해도 없다). 그래서 관통력이 0인 박격포탄이나
+## 소총탄으로는 포를 잃지 않고, 포반 사람만 다친다.
+static func gun_hit(rng: RandomNumberGenerator, damage: float, pen: float, armor: float) -> Dictionary:
+	var penetrated := pen > 0.0 and rng.randf() < penetration_chance(pen, armor)
+	return {"damage": damage if penetrated else 0.0, "penetrated": penetrated}
+
+
 ## 공격자가 목표의 어느 쪽을 치는지: "front", "side", "rear".
 static func hit_side(target_pos: Vector2, target_facing: Vector2, attacker_pos: Vector2) -> String:
 	var to_attacker := attacker_pos - target_pos

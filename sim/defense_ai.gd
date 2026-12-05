@@ -6,8 +6,11 @@ extends RefCounted
 ## 판단 순서: 마지막 수단 → 목표 수비대 → 위험 구간에 예비대 → 조용한 구간에서 병력 옮기기 →
 ## 후방 경계 → 반격 → 박격포 진지 변환 → 박격포 표적 → 집중 사격.
 ##
-## 난이도는 능력치를 속이지 않고 판단의 폭만 바꾼다.
-##   easy:   세 턴에 한 번만 예비대를 보내고, 반격·후방 경계·진지 변환을 하지 않는다. 박격포는 두 턴에 한 번 쏜다.
+## 보통·어려움 AI 는 플레이어처럼 매 턴(20초) 판단한다. 쉬움 AI 는 EASY_PLAN_SECONDS(전장 시간
+## 1분)마다만 판단한다: 지휘가 굼뜬 적이다. 아래의 "판단"은 이 주기 한 번이다.
+##
+## 난이도는 능력치를 속이지 않고 판단의 폭과 빠르기만 바꾼다.
+##   easy:   1분에 한 번 판단하고, 세 번 판단에 한 번만 예비대를 보내고, 반격·후방 경계·진지 변환을 하지 않는다. 박격포는 두 번 판단에 한 번 쏜다.
 ##   normal: 목표마다 수비대를 남기고, 포격받은 박격포는 자리를 옮기고, 전차·대전차포가 적 전차 쪽을 본다.
 ##   hard:   normal 에 더해 조용한 구간의 부대를 위험한 구간으로 옮기고, 적 전차 하나에 화력을 모으고,
 ##           박격포로 대전차포·박격포를 먼저 노리고, 반격을 여러 번 한다.
@@ -19,8 +22,10 @@ const COUNTER_MORALE := 70.0
 const COUNTER_MIN_RESERVES := 2
 ## 이 거리(칸) 안의 적을 "공격해 온 적"으로 본다.
 const ATTACKER_RANGE := 14.0
-## 남은 턴이 이만큼 이하면 후퇴하지 않고 사수한다.
-const LAST_STAND_TURNS := 5
+## 남은 시간이 이만큼(초) 이하면 후퇴하지 않고 사수한다.
+const LAST_STAND_SECONDS := 300
+## 쉬움 AI 의 판단 주기 (전장 시간 초).
+const EASY_PLAN_SECONDS := 60
 ## 사거리 밖이라도 이 배수 거리까지는 곧 닿을 위협으로 절반만큼 친다.
 const THREAT_REACH := 1.5
 ## 박격포·대전차포에서 이 거리(칸) 안에 적이 오면 후방이 위협받는 것으로 본다.
@@ -44,7 +49,13 @@ var difficulty := "normal"
 
 var _counterattacked := false
 var _redrawn := false
-var _last_counter_turn := -100
+var _last_counter_plan := -100
+## 지금까지 한 판단 수. 첫 판단이 1이다.
+var _plans := 0
+## 다음 판단을 할 전장 시간 (battle.tick).
+var _next_plan_tick := 0
+## 지난 판단 뒤로 부대마다 포격받은 수와 잃은 수: {id: {"shelled": int, "lost": int}}
+var _since_plan := {}
 ## 목표를 지키려고 남겨 둔 예비대 id.
 var _guards: Array[String] = []
 
@@ -55,15 +66,29 @@ func _init(p_side: String, p_line: FrontLine, p_objectives: Array[Rect2i]) -> vo
 	objectives = p_objectives
 
 
+## 매 턴 준비기간에 불린다. 지난 턴 기록을 모아 두었다가 판단 주기가 되면 판단한다.
+## 다음 판단까지의 전장 시간 (초). 0 이면 매 턴 판단한다.
+func plan_seconds() -> int:
+	return EASY_PLAN_SECONDS if difficulty == "easy" else 0
+
+
 func plan_turn(p_battle: Battle) -> void:
 	battle = p_battle
-	if battle.winner == "" and line != null:
+	for u in battle.units:
+		if u.side == side and not u.turn_log.is_empty():
+			var acc: Dictionary = _since_plan.get(u.id, {"shelled": 0, "lost": 0})
+			acc["shelled"] += int(u.turn_log.get("shelled", 0))
+			acc["lost"] += int(u.turn_log.get("lost", 0))
+			_since_plan[u.id] = acc
+	if battle.winner == "" and line != null and battle.tick >= _next_plan_tick:
+		_plans += 1
+		_next_plan_tick = battle.tick + plan_seconds()
 		var easy := difficulty == "easy"
 		var hard := difficulty == "hard"
 		_last_stand()
 		if not easy:
 			_guard_objectives()
-		if not easy or battle.turn % 3 == 1:
+		if not easy or _plans % 3 == 1:
 			if not _reinforce_danger() and hard:
 				_shift_from_quiet()
 		if not easy:
@@ -74,6 +99,7 @@ func plan_turn(p_battle: Battle) -> void:
 		_assign_mortars()
 		if hard:
 			_focus_armor()
+		_since_plan.clear()
 	battle = null
 
 
@@ -276,12 +302,13 @@ func _focus_armor() -> void:
 			u.focus_target = target.id if target != null else ""
 
 
-## 지난 턴에 포격을 받았거나 사람을 잃은 박격포는 옆으로 자리를 옮긴다 (대포병 사격 피하기).
+## 지난 판단 뒤로 포격을 받았거나 사람을 잃은 박격포는 옆으로 자리를 옮긴다 (대포병 사격 피하기).
 func _relocate_mortars() -> void:
 	for u in battle.units:
 		if u.side != side or not u.is_alive() or not _has_indirect(u) or u.move_target != null:
 			continue
-		if int(u.turn_log.get("shelled", 0)) == 0 and int(u.turn_log.get("lost", 0)) == 0:
+		var log: Dictionary = _since_plan.get(u.id, {})
+		if int(log.get("shelled", 0)) == 0 and int(log.get("lost", 0)) == 0:
 			continue
 		# 지도 가운데 쪽으로, 다른 아군과 겹치지 않는 자리.
 		var dir := 1.0 if u.center.x < battle.map.width / 2.0 else -1.0
@@ -354,8 +381,8 @@ static func _has_direct_gun(u: BattleUnit) -> bool:
 func _counterattack() -> void:
 	if personality == "hold":
 		return
-	# hard 는 네 턴마다 다시 반격할 수 있다.
-	if _counterattacked and (difficulty != "hard" or battle.turn - _last_counter_turn < 4):
+	# hard 는 네 번 판단할 때마다 다시 반격할 수 있다.
+	if _counterattacked and (difficulty != "hard" or _plans - _last_counter_plan < 4):
 		return
 	var attackers: Array[BattleUnit] = []
 	var morale_sum := 0.0
@@ -383,7 +410,7 @@ func _counterattack() -> void:
 		r.stance = BattleUnit.Stance.ATTACK
 		r.move_target = target.center
 	_counterattacked = true
-	_last_counter_turn = battle.turn
+	_last_counter_plan = _plans
 
 
 func _near_line_or_objective(p: Vector2) -> bool:
@@ -415,7 +442,7 @@ func _last_stand() -> void:
 			line.retreat = PackedVector2Array()
 			line.apply(battle)
 			_redrawn = true
-	if battle.turn_limit - battle.turn <= LAST_STAND_TURNS:
+	if (battle.turn_limit - battle.turn) * battle.turn_seconds <= LAST_STAND_SECONDS:
 		line.stance = BattleUnit.Stance.HOLD
 		for uid in line.units:
 			var u := battle.unit_by_id(uid)
@@ -441,14 +468,14 @@ func _enemy_in(rect: Rect2i) -> bool:
 
 
 ## 박격포: 아는 적 보병 중 가장 큰 무리를 노린다. 움직이는 중이면 예측 사격.
-## easy 는 두 턴에 한 번만 쏘고, hard 는 대전차포·박격포를 먼저 노린다.
+## easy 는 두 번 판단에 한 번만 쏘고, hard 는 대전차포·박격포를 먼저 노린다.
 func _assign_mortars() -> void:
 	for u in battle.units:
 		if u.side != side or not u.is_alive():
 			continue
 		if u.move_target != null:
 			continue
-		if difficulty == "easy" and battle.turn % 2 == 0:
+		if difficulty == "easy" and _plans % 2 == 0:
 			if _has_indirect(u):
 				u.fire_order = {}
 			continue

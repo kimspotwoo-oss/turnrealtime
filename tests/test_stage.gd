@@ -4,7 +4,7 @@ extends TestCase
 func test_practice_stage_loads() -> void:
 	var b := StageLoader.load_file("res://data/stages/practice.json")
 	check(b.map.width == 60 and b.map.height == 50, "60×50칸")
-	check(b.turn_limit == 28, "28턴 제한")
+	check(b.turn_seconds == 20 and b.turn_limit == 84, "20초 턴, 84턴 제한 (28분)")
 	var per_side := {}
 	for u in b.units:
 		per_side[u.side] = per_side.get(u.side, 0) + 1
@@ -17,7 +17,7 @@ func test_practice_stage_loads() -> void:
 func test_practice_stage_runs_to_the_end() -> void:
 	var b := StageLoader.load_file("res://data/stages/practice.json")
 	var guard := 0
-	while b.winner == "" and guard < 30:
+	while b.winner == "" and guard < 90:
 		b.run_turn()
 		guard += 1
 	check(b.winner != "", "제한 턴 안에 승패가 난다")
@@ -28,7 +28,7 @@ func test_easy_difficulty_trims_enemy_and_adds_turns() -> void:
 	var normal := StageLoader.load_file("res://data/stages/practice.json")
 	var easy := StageLoader.load_file("res://data/stages/practice.json", {}, -1, "easy")
 	check(normal.unit_by_id("a_tank2") != null and easy.unit_by_id("a_tank2") == null, "쉬움은 적 전차 한 소대가 없다")
-	check(easy.turn_limit == normal.turn_limit + 5, "쉬움은 다섯 턴이 더 있다")
+	check(easy.turn_limit == normal.turn_limit + 15, "쉬움은 15턴(5분)이 더 있다")
 	check(easy.unit_by_id("a_inf1").experience == "recruit" and easy.unit_by_id("p_inf1").experience == "regular", "적만 신병")
 	check(not easy.front_line("ai_main").reserves.has("a_tank2"), "없는 부대는 예비대 목록에도 없다")
 	check(easy.ai_players[0].difficulty == "easy", "AI 난이도")

@@ -3,8 +3,8 @@
 	"name": "연습 스테이지",
 	"description": "가상의 들판. 공격측(플레이어)은 적의 눈이 닿지 않는 남쪽 끝에서 출발해 전선을 묶어 두 마을로 전진하고, 방어측(AI)은 숲 가장자리에 전선을 긋고 예비대로 막는다.",
 	"seed": 1943,
-	"turn_seconds": 60,
-	"turn_limit": 28,
+	"turn_seconds": 20,
+	"turn_limit": 84,
 	"map": {
 		"width": 60,
 		"height": 50,
@@ -73,6 +73,6 @@
 	],
 	"ai": [{"side": "ai", "type": "defense", "front_line": "ai_main", "personality": "careful"}],
 	"difficulty": {
-		"easy": {"remove": ["a_tank2", "a_mortar2"], "extra_turns": 5}
+		"easy": {"remove": ["a_tank2", "a_mortar2"], "extra_turns": 15}
 	}
 }

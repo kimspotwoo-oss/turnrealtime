@@ -15,6 +15,8 @@ var min_range_tiles: float
 var interval_ticks: int
 var acc_near: float
 var acc_far: float
+## 쏘는 쪽이 움직이는 중일 때 명중률 배수. 걸으며 쏘는 소총이나 안정장치 없는 전차포는 크게 떨어진다.
+var moving_accuracy: float
 var suppression: float
 ## 사람을 쏠 때 명중률 배수. 철갑탄을 쏘는 대전차포는 사람 하나를 맞히기 어렵다.
 var soft_accuracy: float
@@ -45,6 +47,7 @@ static func from_dict(d: Dictionary) -> WeaponType:
 	var acc: Array = d.get("accuracy", [1.0, 1.0])
 	w.acc_near = float(acc[0])
 	w.acc_far = float(acc[1])
+	w.moving_accuracy = float(d.get("moving_accuracy", Battle.MOVING_ACCURACY))
 	w.suppression = float(d.get("suppression", 0.0))
 	w.soft_accuracy = float(d.get("soft_accuracy", 1.0))
 	w.indirect = bool(d.get("indirect", false))

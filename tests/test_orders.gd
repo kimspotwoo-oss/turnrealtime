@@ -105,9 +105,11 @@ func test_attack_order_closes_to_max_range_and_stops() -> void:
 	b.step()
 	Orders.attack(u, foe)
 	var start := b.distance_between(u, foe)
+	# 가장 가까이 간 거리를 본다. 그 뒤 총격전에 져서 물러날 수도 있다.
+	var d := start
 	for i in 400:
 		b.step()
-	var d := b.distance_between(u, foe)
+		d = minf(d, b.distance_between(u, foe))
 	var reach := 300.0 / BattleMap.TILE_METERS
 	check(start > reach and d <= reach and d > reach * 0.7, "최대 사거리 근처에서 멈춘다: %.1f → %.1f (사거리 %.1f)" % [start, d, reach])
 	check(u.focus_target == "e", "그 적을 먼저 쏜다")

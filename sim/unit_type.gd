@@ -8,7 +8,8 @@ var name: String
 ## echelon: "squad", "section", "platoon", "company".
 var symbol_icon: String
 var symbol_echelon: String
-## 구성원 묶음 목록: {"kind": "man" | "vehicle" | "gun", "count": int, "hp": float, "shield": float}
+## 구성원 묶음 목록: {"kind": "man" | "vehicle" | "gun", "count": int, "hp": float, "armor": float, "shield": float}
+## 포의 armor 는 포신·포가의 쇠, shield 는 정면 방패에 더해지는 장갑이다.
 var elements: Array[Dictionary] = []
 var armor_front: float
 var armor_rear: float
@@ -35,6 +36,7 @@ static func from_dict(id: String, d: Dictionary) -> UnitType:
 			"kind": e["kind"],
 			"count": int(e["count"]),
 			"hp": float(e["hp"]),
+			"armor": float(e.get("armor", 0)),
 			"shield": float(e.get("shield", 0)),
 		})
 	var armor: Dictionary = d.get("armor", {})
