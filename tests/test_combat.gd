@@ -72,3 +72,28 @@ func test_small_arms_flag() -> void:
 	check(_weapon("infantry_platoon", "rifle").is_small_arms(), "소총은 소화기")
 	check(not _weapon("medium_tank_platoon", "main_gun").is_small_arms(), "주포는 소화기 아님")
 	check(not _weapon("mortar_platoon", "mortar").is_small_arms(), "박격포는 간접 사격")
+
+
+func test_gun_is_lost_only_to_penetrating_hits() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var mortar := _weapon("mortar_platoon", "mortar")
+	var rifle := _weapon("infantry_platoon", "rifle")
+	var tank_gun := _weapon("medium_tank_platoon", "main_gun")
+	var wrecked := {"mortar": 0, "rifle": 0, "tank": 0}
+	for i in 200:
+		if Combat.gun_hit(rng, mortar.damage, mortar.pen_near, 50.0)["damage"] > 0.0:
+			wrecked["mortar"] += 1
+		if Combat.gun_hit(rng, rifle.damage, rifle.pen_near, 50.0)["damage"] > 0.0:
+			wrecked["rifle"] += 1
+		if Combat.gun_hit(rng, tank_gun.damage, tank_gun.pen_near, 50.0)["damage"] > 0.0:
+			wrecked["tank"] += 1
+	check(wrecked["mortar"] == 0, "박격포탄(관통력 0)은 포를 망가뜨리지 못한다")
+	check(wrecked["rifle"] < 10, "소총탄은 포를 거의 망가뜨리지 못한다: %d/200" % wrecked["rifle"])
+	check(wrecked["tank"] == 200, "전차포 철갑탄은 포의 쇠를 뚫는다")
+
+
+func test_moving_fire_accuracy_differs_by_weapon() -> void:
+	check_near(_weapon("infantry_platoon", "rifle").moving_accuracy, 0.25, "걸으며 쏘는 소총")
+	check_near(_weapon("medium_tank_platoon", "main_gun").moving_accuracy, 0.2, "안정장치 없는 전차포")
+	check_near(_weapon("medium_tank_platoon", "mg").moving_accuracy, 0.5, "전차 기관총은 덜 떨어진다")

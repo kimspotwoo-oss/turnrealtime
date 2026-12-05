@@ -24,8 +24,9 @@ var retreat: PackedVector2Array
 
 ## 공세선에서 이만큼(진행 비율) 앞서면 나머지를 기다린다.
 const PACE_SLACK := 0.08
-## 맡은 예비대가 무너졌을 때 다른 구간의 예비대를 불러오는 한계 (곧장 가서 걸리는 턴).
-const RESERVE_REACH_TURNS := 5.0
+## 맡은 예비대가 무너졌을 때 다른 구간의 예비대를 불러오는 한계 (곧장 가서 걸리는 분).
+## 턴 길이와 상관없이 실제 시간으로 잰다.
+const RESERVE_REACH_MINUTES := 5.0
 
 ## 부대 id → {"slot": float, "start": Vector2, "target": Vector2}
 var _slots := {}
@@ -135,22 +136,22 @@ func _fill_gaps(battle: Battle) -> void:
 
 ## 예비대는 전선을 나눠 맡는다. 살아 있는 예비대를 전선에 비춘 자리 순서로 늘어놓고, 전선을
 ## 그 수만큼 똑같이 나눠 하나씩 맡긴다. 구멍(전선 비율 f)이 난 구간을 맡은 예비대가 싸울 수
-## 있고 RESERVE_REACH_TURNS 안에 닿으면 그 부대가 간다. 아니면 그 안에 닿는 예비대 가운데
-## 가장 빨리 닿는 부대가 간다. 그것도 없으면 null: 전선 반대쪽 끝에서 몇 턴씩 걸어오느라
+## 있고 RESERVE_REACH_MINUTES 안에 닿으면 그 부대가 간다. 아니면 그 안에 닿는 예비대 가운데
+## 가장 빨리 닿는 부대가 간다. 그것도 없으면 null: 전선 반대쪽 끝에서 몇 분씩 걸어오느라
 ## 제 구간을 비우지 않는다.
 func reserve_for_gap(battle: Battle, f: float, target: Vector2) -> BattleUnit:
 	var owner := sector_owner(battle, f)
-	if owner != null and _usable_reserve(owner) and travel_turns(battle, owner, target) <= RESERVE_REACH_TURNS:
+	if owner != null and _usable_reserve(owner) and travel_minutes(owner, target) <= RESERVE_REACH_MINUTES:
 		return owner
 	var best: BattleUnit = null
-	var best_turns := RESERVE_REACH_TURNS
+	var best_minutes := RESERVE_REACH_MINUTES
 	for rid in reserves:
 		var r := battle.unit_by_id(rid)
 		if r == null or not _usable_reserve(r):
 			continue
-		var turns := travel_turns(battle, r, target)
-		if turns <= best_turns:
-			best_turns = turns
+		var minutes := travel_minutes(r, target)
+		if minutes <= best_minutes:
+			best_minutes = minutes
 			best = r
 	return best
 
@@ -198,10 +199,10 @@ func reserve_sector(battle: Battle, unit_id: String) -> PackedFloat32Array:
 	return PackedFloat32Array()
 
 
-## 곧장 갈 때 걸리는 턴 수 (지형은 빼고 어림한다).
-static func travel_turns(battle: Battle, r: BattleUnit, p: Vector2) -> float:
+## 곧장 갈 때 걸리는 분 (지형은 빼고 어림한다).
+static func travel_minutes(r: BattleUnit, p: Vector2) -> float:
 	var per_min := float(r.type.speed.get("vehicle", r.type.speed.get("foot", 1.0)))
-	return r.center.distance_to(p) / (per_min * battle.turn_seconds / 60.0)
+	return r.center.distance_to(p) / per_min
 
 
 static func _usable_reserve(r: BattleUnit) -> bool:

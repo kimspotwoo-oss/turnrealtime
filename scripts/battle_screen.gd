@@ -35,7 +35,7 @@ const TERRAIN_COLORS := {
 }
 const DIFFICULTY_NAMES := {"easy": "쉬움", "normal": "보통", "hard": "어려움"}
 const STATE_NAMES := ["안정", "동요", "패닉", "패주"]
-const STANCE_NAMES := ["공격", "후퇴", "저지", "무시"]
+const STANCE_NAMES := ["공격", "후퇴", "저지", "돌파"]
 const FORMATION_NAMES := {"line": "횡대", "column": "종대", "wedge": "쐐기", "dispersed": "분산"}
 const HOLD_REASONS := {
 	"panic": "패닉에 빠져 움직이지 못함",
@@ -43,7 +43,8 @@ const HOLD_REASONS := {
 	"pinned": "고착됨 (제압이 100 아래로 내려가야 움직임)",
 	"melee": "근접전 중이라 앞으로 나가지 못함",
 	"blocked": "다른 전차에 길이 막힘",
-	"engaged": "교전 중이라 멈춤 (계속 가려면 태세를 '무시'로)",
+	"engaged": "교전 중이라 멈춤 (가면서 쏘려면 태세를 '돌파'로)",
+	"short_halt": "잠깐 서서 쏘는 중 (장전하는 동안 다시 나아간다)",
 }
 ## 보이지 않는 적에게 맞은 방향을 보여 주는 시간 (틱).
 const UNSEEN_TICKS := 10

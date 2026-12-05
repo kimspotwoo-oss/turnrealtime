@@ -138,6 +138,8 @@ func test_shelled_mortar_relocates_except_on_easy() -> void:
 		var m := b.add_unit(BattleUnit.new("m", "ai", types["mortar_platoon"], Vector2(30, 2), Vector2(0, 1)))
 		b.begin_turn()
 		m.turn_log["shelled"] = 3
+		# 쉬움 AI 는 전장 시간 1분마다 판단한다.
+		b.tick += DefenseAI.EASY_PLAN_SECONDS
 		(s["ai"] as DefenseAI).plan_turn(b)
 		check((m.move_target != null) == (diff == "normal"), "%s: 포격받은 박격포 진지 변환" % diff)
 
@@ -157,3 +159,16 @@ func test_hard_shifts_quiet_unit_and_focuses_tank() -> void:
 	var d1 := b.unit_by_id("d1")
 	check(d1.move_target is Vector2 and d1.move_target.x < 30.0, "조용한 오른쪽 부대가 위험한 왼쪽으로 옮긴다: %s" % [d1.move_target])
 	check(b.unit_by_id("res_tank").focus_target == "pt", "전차가 적 전차에 화력을 모은다")
+
+
+func test_easy_ai_decides_once_a_minute_others_every_turn() -> void:
+	for diff in ["easy", "normal"]:
+		var s := _setup()
+		var b: Battle = s["battle"]
+		var ai: DefenseAI = s["ai"]
+		ai.difficulty = diff
+		b.turn_seconds = 20
+		for i in 4:
+			b.run_turn()
+		var want := 2 if diff == "easy" else 4
+		check(ai._plans == want, "%s: 20초 턴 네 번에 %d번 판단 (%d)" % [diff, want, ai._plans])

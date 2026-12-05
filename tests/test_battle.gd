@@ -504,3 +504,42 @@ func test_at_gun_fires_at_spotted_tanks_but_not_spotted_infantry() -> void:
 	for i in 30:
 		b.step()
 	check(gun.last_target == tank.id, "아군이 본 적 전차는 멀리서도 쏜다")
+
+
+func test_mortar_barrage_does_not_destroy_at_gun() -> void:
+	var b := _battle()
+	var at := b.add_unit(BattleUnit.new("at", "red", types["at_gun"], Vector2(20, 20), Vector2.DOWN))
+	var mortar := BattleUnit.new("m", "blue", types["mortar_platoon"], Vector2(20, 35), Vector2.UP)
+	var w: WeaponType = mortar.type.weapons[0]
+	var hits: Array[Dictionary] = []
+	for i in 60:
+		b._explode({"point": at.center, "weapon": w, "attacker": mortar}, hits)
+	b._apply(hits)
+	check(at.alive_count("gun") == 1, "박격포탄이 포 위에 60발 떨어져도 포는 남는다")
+	check(at.alive_count("man") < 5, "포반 사람은 다친다 (남은 %d명)" % at.alive_count("man"))
+
+
+func test_infantry_flanking_at_gun_kills_crew_not_gun() -> void:
+	var b := _battle()
+	var at := b.add_unit(BattleUnit.new("at", "red", types["at_gun"], Vector2(20, 20), Vector2.DOWN))
+	var inf := b.add_unit(BattleUnit.new("inf", "blue", types["infantry_platoon"], Vector2(28, 20), Vector2.LEFT, "line", 2))
+	for i in 300:
+		b.step()
+	check(at.alive_count("man") == 0, "옆에서 쏜 보병이 포반을 쓰러뜨린다")
+	check(at.alive_count("gun") == 1, "소총으로는 포가 부서지지 않는다")
+
+
+func test_tank_fires_while_moving_in_breakthrough_stance() -> void:
+	var b := _battle()
+	var tank := b.add_unit(BattleUnit.new("t", "red", types["medium_tank_platoon"], Vector2(5, 30), Vector2.RIGHT, "line", 3))
+	b.add_unit(BattleUnit.new("e", "blue", _crowd(20), Vector2(20, 22), Vector2.DOWN))
+	tank.stance = BattleUnit.Stance.IGNORE
+	Orders.move(tank, Vector2(35, 30))
+	var fired_moving := false
+	for i in 60:
+		b.step()
+		if tank.moved_this_tick and tank.last_fire_tick == b.tick:
+			fired_moving = true
+	check(fired_moving, "돌파 태세 전차는 멈추지 않고 가면서 쏜다")
+	# 1분에 10칸을 간다. 교전 때문에 서지 않았으면 거의 다 갔어야 한다.
+	check(tank.center.x >= 14.0, "교전 중에도 멈추지 않고 명령받은 쪽으로 간다 (x=%.1f)" % tank.center.x)

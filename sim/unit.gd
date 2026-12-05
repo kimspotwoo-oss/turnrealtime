@@ -3,6 +3,7 @@ extends RefCounted
 ## 전장의 소대 하나. 위치는 칸 단위 실수 좌표이고, 여러 칸을 차지한다.
 
 ## 반응 태세: 적과 교전에 들어가면 어떻게 하는지 (기획서 '반응 태세').
+## IGNORE(화면 이름 "돌파"): 교전에 들어가도 멈추거나 방향을 틀지 않고 명령대로 가면서 쏜다.
 enum Stance { ATTACK, RETREAT, HOLD, IGNORE }
 
 var id: String
@@ -16,7 +17,7 @@ var formation := "line"
 var tile_count: int
 var offsets: Array[Vector2i] = []
 
-## 구성원 하나하나: {"kind": String, "hp": float, "max_hp": float, "shield": float}
+## 구성원 하나하나: {"kind": String, "hp": float, "max_hp": float, "armor": float, "shield": float}
 var elements: Array[Dictionary] = []
 
 var morale := 100.0
@@ -97,7 +98,7 @@ func _init(p_id: String, p_side: String, p_type: UnitType, p_center: Vector2, p_
 	turn_start_center = p_center
 	for group in type.elements:
 		for i in group["count"]:
-			elements.append({"kind": group["kind"], "hp": group["hp"], "max_hp": group["hp"], "shield": group["shield"]})
+			elements.append({"kind": group["kind"], "hp": group["hp"], "max_hp": group["hp"], "armor": group["armor"], "shield": group["shield"]})
 	for w in type.weapons:
 		cooldowns[w.id] = 0
 	set_formation(p_formation if p_formation != "" else "line", p_tiles if p_tiles > 0 else type.tiles_default)
