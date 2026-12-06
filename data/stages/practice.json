@@ -18,7 +18,16 @@
 			{"terrain": "forest", "rect": [26, 15, 8, 4]},
 			{"terrain": "forest", "rect": [42, 16, 12, 3]},
 			{"terrain": "forest", "rect": [4, 26, 6, 5]},
-			{"terrain": "forest", "rect": [48, 27, 6, 4]}
+			{"terrain": "forest", "rect": [48, 27, 6, 4]},
+			{"terrain": "hedge", "rect": [6, 34, 9, 1]},
+			{"terrain": "hedge", "rect": [19, 34, 8, 1]},
+			{"terrain": "hedge", "rect": [33, 34, 8, 1]},
+			{"terrain": "hedge", "rect": [45, 34, 9, 1]},
+			{"terrain": "hedge", "rect": [13, 26, 8, 1]},
+			{"terrain": "hedge", "rect": [39, 26, 8, 1]},
+			{"terrain": "wall", "rect": [22, 30, 6, 1]},
+			{"terrain": "wall", "rect": [33, 30, 6, 1]},
+			{"terrain": "trench", "rect": [22, 18, 3, 1], "only": "hard"}
 		]
 	},
 	"sides": {"player": {"name": "공격측"}, "ai": {"name": "방어측"}},
