@@ -21,6 +21,8 @@ var stance := BattleUnit.Stance.HOLD
 var offensive: PackedVector2Array
 ## 후퇴선: 후퇴 태세나 패주 때 물러날 선.
 var retreat: PackedVector2Array
+## 플레이어가 "전선 긋기"로 먼저 그은 전선. 부대를 모두 빼도 지우지 않는다.
+var keep_when_empty := false
 
 ## 공세선에서 이만큼(진행 비율) 앞서면 나머지를 기다린다.
 const PACE_SLACK := 0.08
@@ -109,6 +111,13 @@ func update(battle: Battle) -> void:
 
 func slot_of(unit_id: String) -> float:
 	return _slots.get(unit_id, {}).get("slot", -1.0)
+
+
+## 부대가 전선에서 설 자리 (공세선이 있으면 공세선 위). 전선 부대가 아니면 null.
+## 부대를 넣자마자 화면에 어디로 들어갈지 보여 줄 때 쓴다.
+func slot_target(unit_id: String):
+	var slot: Dictionary = _slots.get(unit_id, {})
+	return slot.get("target", null)
 
 
 ## 무너진(패닉·패주·전멸) 부대 자리에 그 구간을 맡은 예비대를 보낸다 (reserve_for_gap).

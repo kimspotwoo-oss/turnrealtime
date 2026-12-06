@@ -60,7 +60,7 @@ const PATH_SPACING := 1.0
 const CTX_GAPS := [24.0, 70.0, 140.0, 220.0]
 const CTX_SIDES := [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1), Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]
 
-enum Mode { SELECT, MOVE, REVERSE, FORMATION, FACE, RETREAT_POINT, FIRE_POINT, FIRE_PREDICT, DRAW_LINE, DRAW_OFFENSIVE, DRAW_RETREAT_LINE }
+enum Mode { SELECT, MOVE, REVERSE, FORMATION, FACE, RETREAT_POINT, FIRE_POINT, FIRE_PREDICT, DRAW_LINE, DRAW_OFFENSIVE, DRAW_RETREAT_LINE, ADD_TO_LINE }
 
 const MODE_HINTS := {
 	Mode.SELECT: "오른쪽 클릭: 이동 (Shift 경유점)\n적에 오른쪽 클릭: 다가가서 공격\n오른쪽 끌기: 대형 배치\n부대에서 끌기: 경로 그리기",
@@ -71,9 +71,10 @@ const MODE_HINTS := {
 	Mode.RETREAT_POINT: "후퇴지를 누르세요.",
 	Mode.FIRE_POINT: "포격할 지점을 누르세요. 전차와 대전차포는 시선이 닿는 지점만, 쏠 적이 없을 때 쏩니다.",
 	Mode.FIRE_PREDICT: "예측 사격할 적 부대를 누르세요.",
-	Mode.DRAW_LINE: "전선을 끌어서 한 번에 그으세요.\n또는 점들을 차례로 누르고 오른쪽 클릭이나 Enter로 마치세요.",
+	Mode.DRAW_LINE: "전선을 끌어서 한 번에 그으세요. 부대는 나중에 넣습니다.\n또는 점들을 차례로 누르고 오른쪽 클릭이나 Enter로 마치세요.",
 	Mode.DRAW_OFFENSIVE: "공세선을 끌어서 그으세요.\n또는 점들을 누르고 오른쪽 클릭이나 Enter로 마치세요.",
 	Mode.DRAW_RETREAT_LINE: "후퇴선을 끌어서 그으세요.\n또는 점들을 누르고 오른쪽 클릭이나 Enter로 마치세요.",
+	Mode.ADD_TO_LINE: "전선에 넣을 부대를 누르세요 (여러 번 눌러도 됩니다).\n끌어서 여럿을 한 번에 넣거나, 전선 창의 목록에서 골라도 됩니다.\n다 넣었으면 오른쪽 클릭이나 Esc.",
 }
 
 var battle: Battle
@@ -114,6 +115,26 @@ var _ctx_line_label: Label
 var _ctx_leave: Button
 var _ctx_rejoin: Button
 var _line_buttons: Array[Button] = []
+## 눌러서 연 전선. 전선 창에 이 전선에 넣은 부대 목록이 뜬다.
+var picked_line: FrontLine = null
+## 전선 창 목록에서 고른 부대 (빼기 단추가 뺄 부대).
+var line_row := ""
+## 빼기를 먼저 누르면 켜진다: 다음에 누르는 목록 줄을 뺀다.
+var line_removing := false
+var _line_panel: PanelContainer
+var _line_title: Label
+var _line_hint: Label
+var _line_rows: VBoxContainer
+var _line_add_box: VBoxContainer
+var _line_add_free: GridContainer
+var _line_add_other: GridContainer
+var _line_add_free_title: Label
+var _line_add_other_title: Label
+var _line_minus: Button
+var _line_plus: Button
+var _line_stances: Array[Button] = []
+var _line_key := ""
+var _draw_line_button: Button
 var _touches := {}
 var _touch_used := false
 var _last_click_unit: BattleUnit = null
@@ -291,6 +312,7 @@ func _on_key(event: InputEventKey) -> void:
 		KEY_ESCAPE:
 			if mode == Mode.SELECT and draft.is_empty():
 				selected.clear()
+				picked_line = null
 			_set_mode(Mode.SELECT)
 			_refresh_ui()
 		KEY_F1:
@@ -442,6 +464,9 @@ func _on_left_press(p: Vector2, event: InputEventMouseButton) -> void:
 		_free_draw = true
 		_path.clear()
 		return
+	if mode == Mode.ADD_TO_LINE:
+		_drag_start = p
+		return
 	if mode != Mode.SELECT:
 		return
 	var u := unit_at(p)
@@ -479,6 +504,18 @@ func _on_left_release(p: Vector2, event: InputEventMouseButton) -> void:
 			draft.append_array(simplify_path(drawn, 0.7))
 			finish_draft()
 			return
+	if mode == Mode.ADD_TO_LINE:
+		_drag_start = null
+		if short:
+			click_at(p, add)
+		else:
+			var rect := Rect2(start, Vector2.ZERO).expand(p)
+			var units: Array[BattleUnit] = []
+			for u in battle.units:
+				if u.side == PLAYER_SIDE and u.is_alive() and rect.has_point(u.center):
+					units.append(u)
+			add_to_picked_line(units)
+		return
 	if mode != Mode.SELECT:
 		click_at(p, add)
 		return
@@ -593,29 +630,110 @@ func line_at(p: Vector2) -> FrontLine:
 	return best
 
 
-## 전선을 누르면 그 전선에 선 부대를 모두 고른다.
+## 전선을 누르면 그 전선의 창이 뜬다 (넣은 부대 목록, 더하기·빼기, 전선 명령).
+## Shift 로 누르면 예전처럼 그 전선에 선 부대를 모두 고른다.
 func select_line(line: FrontLine, add := false) -> void:
-	if not add:
-		selected.clear()
-	for id in line.units:
-		var u := battle.unit_by_id(id)
-		if u != null and u.is_alive() and not selected.has(u):
-			selected.append(u)
+	if add:
+		for id in line.units:
+			var u := battle.unit_by_id(id)
+			if u != null and u.is_alive() and not selected.has(u):
+				selected.append(u)
+	else:
+		open_line(line)
 	_refresh_ui()
 	queue_redraw()
 
 
-## 고른 부대가 모두 한 전선에 서 있으면 그 전선.
+## 전선 창을 연다 (null 이면 닫는다). 부대 선택은 지운다.
+func open_line(line: FrontLine) -> void:
+	picked_line = line
+	line_row = ""
+	line_removing = false
+	if line != null:
+		selected.clear()
+	_line_key = ""
+	_refresh_ui()
+	queue_redraw()
+
+
+## 연 전선이 있으면 그 전선, 아니면 고른 부대가 모두 한 전선에 서 있을 때 그 전선.
 func selected_line() -> FrontLine:
+	if picked_line != null:
+		if battle.front_lines.has(picked_line):
+			return picked_line
+		picked_line = null
 	return Orders.common_line(battle, _own_selected())
+
+
+func _can_order_line() -> bool:
+	return not running and battle.winner == "" and selected_line() != null
 
 
 func _line_order(f: Callable) -> void:
 	var line := selected_line()
-	if line != null and _can_order():
+	if line != null and _can_order_line():
 		f.call(line)
 	_refresh_ui()
 	queue_redraw()
+
+
+## 연 전선에 부대를 넣는다. 넣자마자 자리가 다시 나뉘고, 화면에 들어갈 자리가 보인다.
+func add_to_picked_line(units: Array[BattleUnit]) -> void:
+	var line := selected_line()
+	if line == null or running or battle.winner != "":
+		return
+	var own: Array[BattleUnit] = []
+	for u in units:
+		if u.side == PLAYER_SIDE and u.is_alive():
+			own.append(u)
+	Orders.assign_to_line(battle, line, own)
+	_line_key = ""
+	_refresh_ui()
+	queue_redraw()
+
+
+## 연 전선에서 부대를 뺀다. 뺀 부대는 그 자리에 선다. 전선은 남는다.
+func remove_from_picked_line(unit_id: String) -> void:
+	var line := selected_line()
+	var u := battle.unit_by_id(unit_id)
+	if line == null or u == null or running:
+		return
+	# 창에서 부대를 빼다가 비어도 전선은 남긴다 (지우기는 "전선 지우기"로).
+	line.keep_when_empty = true
+	if line.units.has(unit_id) or line.reserves.has(unit_id):
+		Orders.leave_line(battle, [u] as Array[BattleUnit])
+	line_row = ""
+	line_removing = false
+	_line_key = ""
+	_refresh_ui()
+	queue_redraw()
+
+
+func _line_minus_pressed() -> void:
+	if line_row != "":
+		remove_from_picked_line(line_row)
+	else:
+		line_removing = not line_removing
+		_line_key = ""
+		_refresh_ui()
+
+
+func _line_row_pressed(unit_id: String) -> void:
+	if line_removing:
+		remove_from_picked_line(unit_id)
+		return
+	line_row = "" if line_row == unit_id else unit_id
+	_line_key = ""
+	_refresh_ui()
+	queue_redraw()
+
+
+func _delete_picked_line() -> void:
+	var line := selected_line()
+	if line == null or running:
+		return
+	Orders.delete_line(battle, line)
+	open_line(null)
 
 
 func select_same_type(u: BattleUnit) -> void:
@@ -643,6 +761,7 @@ func click_at(p: Vector2, add := false) -> void:
 				if picked != null:
 					select_line(picked, add)
 					return
+			picked_line = null
 			if not add:
 				selected.clear()
 			if u != null and not selected.has(u):
@@ -681,6 +800,10 @@ func click_at(p: Vector2, add := false) -> void:
 				_set_mode(Mode.SELECT)
 		Mode.DRAW_LINE, Mode.DRAW_OFFENSIVE, Mode.DRAW_RETREAT_LINE:
 			draft.append(p)
+		Mode.ADD_TO_LINE:
+			var u := unit_at(p)
+			if u != null and u.side == PLAYER_SIDE:
+				add_to_picked_line([u] as Array[BattleUnit])
 	_refresh_ui()
 	queue_redraw()
 
@@ -721,19 +844,21 @@ func _move_group(p: Vector2, waypoint := false, reverse := false) -> void:
 func finish_draft() -> void:
 	if draft.size() < 2:
 		return
-	var units := _own_selected()
-	match mode:
-		Mode.DRAW_LINE:
-			Orders.draw_front_line(battle, PLAYER_SIDE, units, draft)
-		Mode.DRAW_OFFENSIVE:
-			var line := Orders.common_line(battle, units)
-			if line != null:
-				Orders.set_offensive(battle, line, draft)
-		Mode.DRAW_RETREAT_LINE:
-			var line := Orders.common_line(battle, units)
-			if line != null:
-				Orders.set_retreat_line(battle, line, draft)
+	var drawn := mode
+	var points := draft.duplicate()
 	_set_mode(Mode.SELECT)
+	match drawn:
+		Mode.DRAW_LINE:
+			# 전선만 긋는다. 부대는 전선 창의 + 로 넣는다.
+			open_line(Orders.create_front_line(battle, PLAYER_SIDE, points))
+		Mode.DRAW_OFFENSIVE:
+			var line := selected_line()
+			if line != null:
+				Orders.set_offensive(battle, line, points)
+		Mode.DRAW_RETREAT_LINE:
+			var line := selected_line()
+			if line != null:
+				Orders.set_retreat_line(battle, line, points)
 	_refresh_ui()
 	queue_redraw()
 
@@ -850,7 +975,10 @@ func _draw() -> void:
 		if line.side != PLAYER_SIDE and not show_all:
 			continue
 		var color: Color = SIDE_COLORS.get(line.side, Color.WHITE)
-		if not _line_in_use(line):
+		if line.keep_when_empty and line.units.is_empty() and line.reserves.is_empty():
+			# 그어 놓기만 하고 아직 부대를 넣지 않은 전선.
+			color.a = 0.65
+		elif not _line_in_use(line):
 			# 부대가 모두 개별 명령으로 떠난 전선은 흐리게.
 			color.a = 0.3
 		var picked := line.side == PLAYER_SIDE and line == selected_line()
@@ -884,6 +1012,8 @@ func _draw() -> void:
 				_draw_orders_faint(u)
 	for u in _own_selected():
 		_draw_orders(u)
+	if picked_line != null and not running:
+		_draw_line_slots(picked_line)
 	_draw_drags()
 	for s in battle.shells:
 		draw_circle(_px(s["point"]), 3.0, Color.YELLOW)
@@ -896,6 +1026,8 @@ func _draw() -> void:
 		draw_rect(r, Color(1, 1, 1, 0.8), false, 1.5)
 	if _ctx != null:
 		_refresh_context()
+	if _line_panel != null:
+		_refresh_line_panel()
 
 
 func _draw_unit(u: BattleUnit) -> void:
@@ -951,6 +1083,33 @@ func _draw_objectives() -> void:
 			var held := battle.holds(side, rect)
 			draw_rect(r, Color(color, 0.9), false, 3.0 if held else 2.0)
 			_draw_label(r.position + Vector2(4, 16), "점령 목표%s" % (" (점령함)" if held else ""), color)
+
+
+## 연 전선의 자리 미리 보기: 부대마다 들어갈 자리에 번호 동그라미와 정면 표시를 찍고,
+## 지금 자리에서 그 자리까지 점선을 잇는다. 목록에서 고른 부대는 노랗게.
+## 예비대는 전선 뒤에서 기다리므로 "예" 표시만 붙인다.
+func _draw_line_slots(line: FrontLine) -> void:
+	var color := Color(0.55, 0.8, 1.0)
+	for i in line.units.size():
+		var u := battle.unit_by_id(line.units[i])
+		var at = line.slot_target(line.units[i])
+		if u == null or not u.is_alive() or at == null:
+			continue
+		var c := Color(1.0, 0.85, 0.2) if line.units[i] == line_row else color
+		var slot: Vector2 = at
+		draw_dashed_line(_px(u.center), _px(slot), Color(c, 0.9), 2.0, 5.0)
+		var f := line.facing_at(line.points if line.offensive.is_empty() else line.offensive, line.slot_of(u.id))
+		draw_line(_px(slot), _px(slot + f * 1.6), Color.BLACK, 4.0)
+		draw_line(_px(slot), _px(slot + f * 1.6), c, 2.0)
+		draw_circle(_px(slot), 9.0, Color.BLACK)
+		draw_circle(_px(slot), 7.5, c)
+		var font := ThemeDB.fallback_font
+		var num := str(i + 1)
+		draw_string(font, _px(slot) + Vector2(-4.0 * num.length(), 5), num, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.BLACK)
+	for rid in line.reserves:
+		var r := battle.unit_by_id(rid)
+		if r != null and r.is_alive():
+			_draw_label(_px(r.center) + Vector2(-SYMBOL_PX * 1.2, -SYMBOL_PX * 0.6), "예", color)
 
 
 func _line_in_use(line: FrontLine) -> bool:
@@ -1052,6 +1211,8 @@ func _draw_line_info(line: FrontLine, color: Color, picked: bool) -> void:
 	if line.points.size() < 2:
 		return
 	var text := "전선 · %s · %d부대" % [STANCE_NAMES[line.stance], line.units.size()]
+	if line.units.is_empty() and line.reserves.is_empty():
+		text = "전선 · 부대 없음 (눌러서 넣기)"
 	if not line.reserves.is_empty():
 		text += " · 예비 %d" % line.reserves.size()
 	if not line.offensive.is_empty():
@@ -1314,9 +1475,9 @@ func _build_ui() -> void:
 	_button(fire, "예측", func(): _set_mode(Mode.FIRE_PREDICT))
 	_button(fire, "해제", func(): _each(func(u): Orders.clear_fire(u)))
 	var line := _group(box, "line", "전선")
-	_button(line, "전선 긋기", func(): _set_mode(Mode.DRAW_LINE))
-	_button(line, "공세선", func(): _set_mode(Mode.DRAW_OFFENSIVE))
-	_button(line, "후퇴선", func(): _set_mode(Mode.DRAW_RETREAT_LINE))
+	_draw_line_button = _button(line, "전선 긋기", func(): _set_mode(Mode.DRAW_LINE))
+	_line_buttons.append(_button(line, "공세선", func(): _set_mode(Mode.DRAW_OFFENSIVE)))
+	_line_buttons.append(_button(line, "후퇴선", func(): _set_mode(Mode.DRAW_RETREAT_LINE)))
 	var line2 := _group(box, "line2", "")
 	_line_buttons.append(_button(line2, "전진 +5", func(): _line_order(func(l): Orders.advance_line(battle, l, LINE_STEP))))
 	_line_buttons.append(_button(line2, "후퇴 −5", func(): _line_order(func(l): Orders.advance_line(battle, l, -LINE_STEP))))
@@ -1328,6 +1489,211 @@ func _build_ui() -> void:
 	line2 = _group(box, "line4", "")
 	_button(line2, "완료", finish_draft)
 	_button(line2, "취소", func(): _set_mode(Mode.SELECT))
+	_build_line_panel(layer)
+
+
+# --- 전선 창 -----------------------------------------------------------------
+# 전선을 누르면 그 전선 옆에 뜬다: 넣은 부대 목록, + (부대 넣기), − (목록에서 골라 빼기),
+# 전선 태세와 전진·후퇴, 전선 지우기.
+
+func _panel_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.1, 0.11, 0.13, 0.96)
+	style.border_color = Color(0.55, 0.8, 1.0, 0.8)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(4)
+	style.set_content_margin_all(7)
+	return style
+
+
+func _build_line_panel(layer: CanvasLayer) -> void:
+	_line_panel = PanelContainer.new()
+	_line_panel.visible = false
+	_line_panel.add_theme_stylebox_override("panel", _panel_style())
+	layer.add_child(_line_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 3)
+	box.custom_minimum_size = Vector2(250, 0)
+	_line_panel.add_child(box)
+	_line_title = Label.new()
+	_line_title.add_theme_font_size_override("font_size", 14)
+	box.add_child(_line_title)
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	_line_plus = _ctx_button(head, "＋ 넣기", _line_plus_pressed)
+	_line_plus.toggle_mode = true
+	_line_minus = _ctx_button(head, "− 빼기", _line_minus_pressed)
+	_line_minus.toggle_mode = true
+	_ctx_button(head, "전선 지우기", _delete_picked_line)
+	_ctx_button(head, "닫기", func(): _set_mode(Mode.SELECT); open_line(null))
+	_line_hint = Label.new()
+	_line_hint.add_theme_font_size_override("font_size", 12)
+	_line_hint.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+	_line_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_line_hint.custom_minimum_size = Vector2(250, 0)
+	box.add_child(_line_hint)
+	_line_rows = VBoxContainer.new()
+	_line_rows.add_theme_constant_override("separation", 2)
+	box.add_child(_line_rows)
+	_line_add_box = VBoxContainer.new()
+	_line_add_box.add_theme_constant_override("separation", 2)
+	box.add_child(_line_add_box)
+	_line_add_free_title = _line_sub_title("전선에 없는 부대")
+	_line_add_free = _line_grid()
+	_line_add_other_title = _line_sub_title("다른 전선·예비대에 있는 부대 (옮겨 옴)")
+	_line_add_other = _line_grid()
+	var stance := HBoxContainer.new()
+	box.add_child(stance)
+	for i in STANCE_NAMES.size():
+		var sb := _ctx_button(stance, STANCE_NAMES[i], func(): _line_order(func(l): Orders.set_line_stance(battle, l, i as BattleUnit.Stance)))
+		sb.toggle_mode = true
+		_line_stances.append(sb)
+	var cmd := HBoxContainer.new()
+	box.add_child(cmd)
+	_ctx_button(cmd, "전진 +5", func(): _line_order(func(l): Orders.advance_line(battle, l, LINE_STEP)))
+	_ctx_button(cmd, "후퇴 −5", func(): _line_order(func(l): Orders.advance_line(battle, l, -LINE_STEP)))
+	_ctx_button(cmd, "전진 취소", func(): _line_order(func(l): Orders.cancel_advance(battle, l)))
+	var cmd2 := HBoxContainer.new()
+	box.add_child(cmd2)
+	_ctx_button(cmd2, "공세선 긋기", func(): _set_mode(Mode.DRAW_OFFENSIVE))
+	_ctx_button(cmd2, "후퇴선 긋기", func(): _set_mode(Mode.DRAW_RETREAT_LINE))
+	_click_through(_line_panel)
+
+
+func _line_sub_title(text: String) -> Label:
+	var title := Label.new()
+	title.text = text
+	title.add_theme_font_size_override("font_size", 12)
+	title.add_theme_color_override("font_color", Color(0.6, 0.8, 1.0))
+	_line_add_box.add_child(title)
+	return title
+
+
+func _line_grid() -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 2)
+	grid.add_theme_constant_override("v_separation", 2)
+	_line_add_box.add_child(grid)
+	return grid
+
+
+func _line_plus_pressed() -> void:
+	line_removing = false
+	_set_mode(Mode.SELECT if mode == Mode.ADD_TO_LINE else Mode.ADD_TO_LINE)
+	_line_key = ""
+	_refresh_ui()
+
+
+## 전선 창에 넣을 수 있는 부대: 이 전선에 서 있지 않은 살아 있는 아군 (예비대·다른 전선 부대 포함).
+func line_candidates(line: FrontLine) -> Array[BattleUnit]:
+	var out: Array[BattleUnit] = []
+	for u in battle.units:
+		if u.side == PLAYER_SIDE and u.is_alive() and not line.units.has(u.id):
+			out.append(u)
+	return out
+
+
+func _unit_row_text(u: BattleUnit) -> String:
+	return "%s (%s)" % [u.type.name, u.id]
+
+
+func _refresh_line_panel() -> void:
+	var line := picked_line if picked_line != null and battle.front_lines.has(picked_line) else null
+	_line_panel.visible = line != null and not view_3d and not running and battle.winner == "" \
+		and mode in [Mode.SELECT, Mode.ADD_TO_LINE] and _drag_start == null
+	if not _line_panel.visible:
+		return
+	var adding := mode == Mode.ADD_TO_LINE
+	var cands := line_candidates(line) if adding else ([] as Array[BattleUnit])
+	var key := "%s|%s|%s|%s|%s|%s|%s" % [line.id, line.units, line.reserves, line_row, line_removing, adding, cands.map(func(u): return u.id)]
+	if key != _line_key:
+		_line_key = key
+		_rebuild_line_rows(line, cands)
+	_line_title.text = "%s · %s · %d부대%s" % [line.id.replace("player_", ""), STANCE_NAMES[line.stance], line.units.size(),
+		" · 예비 %d" % line.reserves.size() if not line.reserves.is_empty() else ""]
+	_line_plus.set_pressed_no_signal(adding)
+	_line_minus.set_pressed_no_signal(line_removing)
+	_line_minus.disabled = line.units.is_empty() and line.reserves.is_empty()
+	for i in _line_stances.size():
+		_line_stances[i].set_pressed_no_signal(line.stance == i)
+	if adding:
+		_line_hint.text = "지도에서 부대를 누르거나 끌어서 고르세요. 아래 목록을 눌러도 됩니다. 넣자마자 들어갈 자리(번호)가 보입니다."
+	elif line_removing:
+		_line_hint.text = "뺄 부대를 목록에서 누르세요."
+	elif line.units.is_empty() and line.reserves.is_empty():
+		_line_hint.text = "아직 부대가 없습니다. ＋ 를 눌러 넣으세요."
+	elif line_row != "":
+		_line_hint.text = "− 를 누르면 고른 부대를 뺍니다."
+	else:
+		_line_hint.text = "목록에서 부대를 고르고 − 를 누르면 뺍니다."
+	_line_panel.reset_size()
+	_place_line_panel(line)
+
+
+func _rebuild_line_rows(line: FrontLine, cands: Array[BattleUnit]) -> void:
+	for c in _line_rows.get_children():
+		_line_rows.remove_child(c)
+		c.queue_free()
+	for grid in [_line_add_free, _line_add_other]:
+		for c in grid.get_children():
+			grid.remove_child(c)
+			c.queue_free()
+	for i in line.units.size():
+		var u := battle.unit_by_id(line.units[i])
+		if u == null:
+			continue
+		var text := "%d. %s" % [i + 1, _unit_row_text(u)]
+		if not u.is_alive():
+			text += " · 전멸"
+		elif u.individual:
+			text += " · 개별 명령"
+		_line_row_button(_line_rows, text, u.id)
+	for rid in line.reserves:
+		var r := battle.unit_by_id(rid)
+		if r != null:
+			_line_row_button(_line_rows, "예비 · %s" % _unit_row_text(r), rid)
+	_line_add_box.visible = not cands.is_empty()
+	for u in cands:
+		var grid := _line_add_free if Orders.line_of(battle, u.id) == null else _line_add_other
+		var b := _ctx_button(grid, "＋ %s" % _unit_row_text(u), func(): add_to_picked_line([u] as Array[BattleUnit]))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_size_override("font_size", 12)
+		b.custom_minimum_size = Vector2(0, 26)
+	_line_add_free_title.visible = _line_add_free.get_child_count() > 0
+	_line_add_other_title.visible = _line_add_other.get_child_count() > 0
+	_click_through(_line_panel)
+
+
+func _line_row_button(parent: Control, text: String, unit_id: String) -> void:
+	var b := _ctx_button(parent, text, func(): _line_row_pressed(unit_id))
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.toggle_mode = true
+	b.set_pressed_no_signal(unit_id == line_row)
+	if line_removing:
+		b.add_theme_color_override("font_color", Color(1.0, 0.5, 0.45))
+
+
+## 전선 창을 전선 옆에 둔다. 전선과 부대를 가장 덜 가리는 자리 (명령 창과 같은 방법).
+func _place_line_panel(line: FrontLine) -> void:
+	var to_screen := get_canvas_transform()
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for pts in [line.points, line.offensive]:
+		for q in pts:
+			var sp: Vector2 = to_screen * _px(q)
+			lo = lo.min(sp)
+			hi = hi.max(sp)
+	var others: Array[Rect2] = []
+	for o in battle.units:
+		if o.is_alive() and is_shown(o):
+			others.append_array(_unit_screen_rects(o, to_screen))
+	for id in line.units:
+		var at = line.slot_target(id)
+		if at != null:
+			var sp: Vector2 = to_screen * _px(at)
+			others.append(Rect2(sp - Vector2(12, 12), Vector2(24, 24)))
+	_line_panel.position = context_spot(Rect2(lo, hi - lo).grow(6), _line_panel.size, others, Rect2(Vector2(4, 50), get_viewport_rect().size - Vector2(300 + 4, 50)))
 
 
 # --- 부대 옆 명령 창 ---------------------------------------------------------
@@ -1654,6 +2020,15 @@ func _refresh_ui() -> void:
 		for child in _groups["fire"].get_children():
 			if child is Button:
 				child.disabled = true
+	# 전선 긋기는 부대를 고르지 않아도 된다. 전선 명령은 연 전선이나 한 전선의 부대를 골랐을 때.
+	var line_ok := _can_order_line()
+	_draw_line_button.disabled = running or battle.winner != ""
+	for b in _line_buttons:
+		b.disabled = not line_ok
+	for child in _groups["line4"].get_children():
+		if child is Button:
+			child.disabled = running or draft.is_empty()
+	_refresh_line_panel()
 	_info_label.text = _describe_selection()
 	_report_label.text = report
 	_report_label.visible = not running and report != ""
