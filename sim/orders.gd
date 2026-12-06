@@ -164,6 +164,68 @@ static func draw_front_line(b: Battle, side: String, units: Array[BattleUnit], p
 	return line
 
 
+## 전선만 긋는다 (부대 없이). 부대는 assign_to_line 으로 하나씩 넣는다.
+## 이렇게 그은 전선은 부대를 모두 빼도 지워지지 않는다 (delete_line 으로만 지운다).
+static func create_front_line(b: Battle, side: String, points: PackedVector2Array) -> FrontLine:
+	if points.size() < 2:
+		return null
+	var line := FrontLine.new(_new_line_id(b, side), side, points, _enemy_dir(b, side, points))
+	line.keep_when_empty = true
+	b.front_lines.append(line)
+	return line
+
+
+## 전선에 부대를 넣는다. 다른 전선(또는 이 전선의 예비대)에 있던 부대는 거기서 빠진다.
+## 넣을 때마다 자리를 다시 나눈다: 모든 부대가 선 위에서 가까운 순서대로 고르게 선다.
+## 첫 부대를 넣으면 전선 태세는 그 부대의 태세를 따른다.
+static func assign_to_line(b: Battle, line: FrontLine, units: Array[BattleUnit]) -> void:
+	var ids: Array[String] = []
+	for u in units:
+		if u.side == line.side and u.is_alive() and not line.units.has(u.id):
+			ids.append(u.id)
+	if ids.is_empty():
+		return
+	if line.units.is_empty():
+		line.stance = b.unit_by_id(ids[0]).stance
+	_detach(b, ids)
+	for id in ids:
+		var u := b.unit_by_id(id)
+		u.individual = false
+		u.stance = line.stance
+		line.units.append(id)
+	var base := line.points if line.offensive.is_empty() else line.offensive
+	var proj := {}
+	for id in line.units:
+		var u := b.unit_by_id(id)
+		proj[id] = _param_on(base, u.center) if u != null else 0.0
+	line.units.sort_custom(func(a, c): return proj[a] < proj[c] or (proj[a] == proj[c] and a < c))
+	for l in b.front_lines:
+		l.apply(b)
+
+
+## 전선 태세: 전선 부대와 예비대 모두 (따로 명령받은 부대는 빼고).
+static func set_line_stance(b: Battle, line: FrontLine, stance: BattleUnit.Stance) -> void:
+	line.stance = stance
+	for id in line.units:
+		var u := b.unit_by_id(id)
+		if u != null and not u.individual:
+			u.stance = stance
+	_reserves_follow_stance(b, line)
+
+
+## 전선을 지운다. 그 전선의 부대와 예비대는 제자리에 선다.
+static func delete_line(b: Battle, line: FrontLine) -> void:
+	var units: Array[BattleUnit] = []
+	for id in line.units + line.reserves:
+		var u := b.unit_by_id(id)
+		if u != null:
+			units.append(u)
+	b.front_lines.erase(line)
+	for u in units:
+		u.individual = false
+		stop(u)
+
+
 static func set_offensive(b: Battle, line: FrontLine, points: PackedVector2Array) -> void:
 	line.set_offensive(b, points)
 
@@ -238,7 +300,7 @@ static func _detach(b: Battle, ids: Array[String]) -> void:
 		for id in ids:
 			line.units.erase(id)
 			line.reserves.erase(id)
-		if line.units.is_empty() and line.reserves.is_empty():
+		if line.units.is_empty() and line.reserves.is_empty() and not line.keep_when_empty:
 			b.front_lines.erase(line)
 
 

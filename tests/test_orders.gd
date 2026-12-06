@@ -129,3 +129,32 @@ func test_reserves_take_the_line_stance() -> void:
 		members.append(b.unit_by_id(id))
 	Orders.set_stance(b, members, BattleUnit.Stance.HOLD)
 	check(line.stance == BattleUnit.Stance.HOLD and tank.stance == BattleUnit.Stance.HOLD, "전선 태세를 바꾸면 예비대도 바뀐다")
+
+
+func test_draw_empty_line_then_assign_and_remove() -> void:
+	var b := _battle()
+	var line := Orders.create_front_line(b, "player", PackedVector2Array([Vector2(50, 28), Vector2(5, 28)]))
+	check(line != null and b.front_lines.has(line) and line.units.is_empty(), "부대 없이 전선만 긋는다")
+	Orders.assign_to_line(b, line, _units(b, ["p2"]))
+	check(line.units == ["p2"], "하나 넣기")
+	check(line.slot_target("p2") is Vector2 and b.unit_by_id("p2").move_target == line.slot_target("p2"), "넣자마자 자리가 정해진다")
+	check_near((line.slot_target("p2") as Vector2).x, 27.5, "혼자면 가운데")
+	Orders.assign_to_line(b, line, _units(b, ["p0"]))
+	check(line.units == ["p2", "p0"], "선 위 가까운 순서로 다시 줄 선다: %s" % [line.units])
+	check((line.slot_target("p0") as Vector2).x < 20.0 and (line.slot_target("p2") as Vector2).x > 35.0, "넣을 때마다 자리를 다시 나눈다")
+	Orders.leave_line(b, _units(b, ["p0", "p2"]))
+	check(line.units.is_empty() and b.front_lines.has(line), "모두 빼도 그어 놓은 전선은 남는다")
+	Orders.delete_line(b, line)
+	check(not b.front_lines.has(line), "전선 지우기")
+
+
+func test_assign_moves_unit_from_other_line() -> void:
+	var b := _battle()
+	var first := Orders.create_front_line(b, "player", PackedVector2Array([Vector2(5, 28), Vector2(50, 28)]))
+	var second := Orders.create_front_line(b, "player", PackedVector2Array([Vector2(5, 20), Vector2(50, 20)]))
+	Orders.assign_to_line(b, first, _units(b, ["p0", "p1"]))
+	Orders.assign_to_line(b, second, _units(b, ["p1"]))
+	check(first.units == ["p0"] and second.units == ["p1"], "다른 전선에서 옮겨 온다")
+	check_near((first.slot_target("p0") as Vector2).x, 27.5, "남은 전선은 다시 나눠 선다")
+	Orders.set_line_stance(b, second, BattleUnit.Stance.ATTACK)
+	check(b.unit_by_id("p1").stance == BattleUnit.Stance.ATTACK, "전선 태세는 부대에도")
