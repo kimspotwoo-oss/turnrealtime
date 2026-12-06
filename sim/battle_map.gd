@@ -11,6 +11,13 @@ const TERRAIN := {
 	"road": {"cover": 1.0, "conceal": 1.0, "move_foot": 1.0, "move_vehicle": 1.0, "blocks_los": false},
 	"forest": {"cover": 0.5, "conceal": 0.5, "move_foot": 0.7, "move_vehicle": 0.3, "blocks_los": true},
 	"village": {"cover": 0.5, "conceal": 0.6, "move_foot": 0.8, "move_vehicle": 0.6, "blocks_los": true},
+	# 엄폐물. 한 줄짜리라 시야를 가리지는 않는다.
+	# 울타리(덤불·생울타리): 몸은 잘 숨겨 주지만 총알은 대부분 뚫고 들어온다.
+	"hedge": {"cover": 0.75, "conceal": 0.6, "move_foot": 0.85, "move_vehicle": 0.8, "blocks_los": false},
+	# 돌담: 숨기는 효과는 적지만 총알과 파편을 잘 막는다. 넘어가느라 느려진다.
+	"wall": {"cover": 0.4, "conceal": 0.85, "move_foot": 0.7, "move_vehicle": 0.6, "blocks_los": false},
+	# 참호: 땅속으로 들어가 있어 총알과 박격포 파편 모두에 가장 강하다. 차량은 건너기 어렵다.
+	"trench": {"cover": 0.25, "conceal": 0.5, "move_foot": 0.7, "move_vehicle": 0.4, "blocks_los": false},
 }
 
 ## 시야선이 이만큼의 가리는 칸(양 끝 칸 제외)을 지나면 막힌다.

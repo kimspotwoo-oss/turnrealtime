@@ -35,6 +35,9 @@ static func build(data: Dictionary, unit_types: Dictionary, seed_override := -1,
 	var m: Dictionary = data["map"]
 	var map := BattleMap.new(int(m["width"]), int(m["height"]), m.get("base", "open"))
 	for area in m.get("areas", []):
+		# "only" 가 적힌 지형은 그 난이도에서만 깔린다 (예: 어려움에만 있는 참호).
+		if area.has("only") and area["only"] != difficulty:
+			continue
 		map.fill_rect(_rect(area["rect"]), area["terrain"])
 	var battle := Battle.new(map, int(data.get("seed", 0)) if seed_override < 0 else seed_override)
 	battle.turn_seconds = int(data.get("turn_seconds", 60))

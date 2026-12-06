@@ -42,3 +42,15 @@ func test_hard_difficulty_adds_an_at_gun() -> void:
 	check(normal.unit_by_id("a_at3") == null and easy.unit_by_id("a_at3") == null, "다른 난이도에는 없다")
 	check(hard.turn_limit == normal.turn_limit, "턴 수는 보통과 같다")
 	check(hard.unit_by_id("a_inf1").experience == "elite", "적은 정예")
+
+
+func test_practice_stage_has_cover() -> void:
+	var normal := StageLoader.load_file("res://data/stages/practice.json")
+	var hard := StageLoader.load_file("res://data/stages/practice.json", {}, -1, "hard")
+	check(normal.map.terrain_at(Vector2i(10, 34)) == "hedge", "들판 가운데 울타리")
+	check(normal.map.terrain_at(Vector2i(24, 30)) == "wall", "길 양옆 돌담")
+	check(normal.map.terrain_at(Vector2i(22, 18)) != "trench" and hard.map.terrain_at(Vector2i(22, 18)) == "trench", "참호는 어려움에만")
+	var open_cover: float = BattleMap.TERRAIN["open"]["cover"]
+	check(BattleMap.TERRAIN["trench"]["cover"] < BattleMap.TERRAIN["wall"]["cover"] and BattleMap.TERRAIN["wall"]["cover"] < BattleMap.TERRAIN["hedge"]["cover"] and BattleMap.TERRAIN["hedge"]["cover"] < open_cover, "참호 > 돌담 > 울타리 > 개활지 순으로 잘 막는다")
+	for t in ["hedge", "wall", "trench"]:
+		check(not BattleMap.TERRAIN[t]["blocks_los"], "%s 은 시야를 가리지 않는다" % t)

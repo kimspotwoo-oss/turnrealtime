@@ -27,6 +27,9 @@ const TERRAIN_COLORS := {
 	"road": Color(0.5, 0.45, 0.36),
 	"forest": Color(0.28, 0.36, 0.2),
 	"village": Color(0.55, 0.5, 0.42),
+	"hedge": Color(0.5, 0.56, 0.36),
+	"wall": Color(0.55, 0.56, 0.4),
+	"trench": Color(0.36, 0.29, 0.2),
 }
 ## 지형 그림에서 한 칸의 픽셀 수.
 const TEX_PER_TILE := 8
@@ -185,9 +188,29 @@ func _build_board(map: BattleMap) -> Node3D:
 	# 숲: 칸마다 나무 세 그루. 마을: 칸마다 집 한 채.
 	var trees: Array[Transform3D] = []
 	var houses: Array[Transform3D] = []
+	var bushes: Array[Transform3D] = []
+	var walls: Array[Transform3D] = []
+	var berms: Array[Transform3D] = []
 	for y in map.height:
 		for x in map.width:
-			match map.terrain_at(Vector2i(x, y)):
+			var here := map.terrain_at(Vector2i(x, y))
+			# 엄폐물은 줄로 놓인다: 옆 칸이 같으면 동서로, 아니면 남북으로 눕힌다.
+			var along := Basis.IDENTITY
+			if map.terrain_at(Vector2i(x - 1, y)) != here and map.terrain_at(Vector2i(x + 1, y)) != here:
+				along = Basis(Vector3.UP, PI / 2.0)
+			match here:
+				"hedge":
+					for i in 3:
+						var s := rng.randf_range(0.8, 1.2)
+						var p := Vector3(x, 0.0, y) + along * Vector3(-0.33 + i * 0.33 + rng.randf_range(-0.06, 0.06), 0.0, rng.randf_range(-0.06, 0.06))
+						bushes.append(Transform3D(Basis.from_scale(Vector3(s, s * rng.randf_range(0.8, 1.1), s)), p))
+				"wall":
+					walls.append(Transform3D(along.rotated(Vector3.UP, rng.randf_range(-0.04, 0.04)), Vector3(x, 0.0, y)))
+				"trench":
+					# 파낸 흙을 앞뒤로 쌓은 둔덕 두 줄.
+					var ridge := along * Basis(Vector3.UP, PI / 2.0)
+					berms.append(Transform3D(ridge, Vector3(x, 0.0, y) + along * Vector3(0, 0, -0.32)))
+					berms.append(Transform3D(ridge, Vector3(x, 0.0, y) + along * Vector3(0, 0, 0.32)))
 				"forest":
 					for i in 3:
 						var s := rng.randf_range(0.8, 1.25)
@@ -210,6 +233,18 @@ func _build_board(map: BattleMap) -> Node3D:
 	trunk.height = 0.2
 	trunk.radial_segments = 5
 	board.add_child(_multi(trunk, trees, Vector3(0, 0.1, 0), Color(0.3, 0.22, 0.14)))
+	var bush := SphereMesh.new()
+	bush.radius = 0.2
+	bush.height = 0.32
+	bush.radial_segments = 8
+	bush.rings = 4
+	board.add_child(_multi(bush, bushes, Vector3(0, 0.14, 0), Color(0.2, 0.33, 0.15)))
+	var stone := BoxMesh.new()
+	stone.size = Vector3(1.0, 0.18, 0.16)
+	board.add_child(_multi(stone, walls, Vector3(0, 0.09, 0), Color(0.6, 0.58, 0.54)))
+	var berm := PrismMesh.new()
+	berm.size = Vector3(0.28, 0.1, 1.0)
+	board.add_child(_multi(berm, berms, Vector3(0, 0.05, 0), Color(0.42, 0.35, 0.25)))
 	var wall := BoxMesh.new()
 	wall.size = Vector3(0.55, 0.3, 0.4)
 	board.add_child(_multi(wall, houses, Vector3(0, 0.15, 0), Color(0.82, 0.78, 0.68)))
