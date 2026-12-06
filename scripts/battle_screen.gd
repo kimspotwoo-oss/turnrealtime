@@ -32,6 +32,9 @@ const TERRAIN_COLORS := {
 	"road": Color(0.55, 0.5, 0.4),
 	"forest": Color(0.25, 0.4, 0.22),
 	"village": Color(0.6, 0.55, 0.5),
+	"hedge": Color(0.35, 0.5, 0.25),
+	"wall": Color(0.62, 0.62, 0.6),
+	"trench": Color(0.4, 0.32, 0.22),
 }
 const DIFFICULTY_NAMES := {"easy": "쉬움", "normal": "보통", "hard": "어려움"}
 const STATE_NAMES := ["안정", "동요", "패닉", "패주"]
