@@ -14,6 +14,7 @@
 - `data/stages/`: 스테이지 파일. 스테이지는 코드가 아니라 데이터다.
 - `sim/orders.gd`: 준비기간 명령 (이동, 태세, 대형, 후퇴지, 포격, 전선 긋기·공세선·후퇴선·예비대).
 - `scenes/main.tscn`, `scripts/battle_screen.gd`: 집중전투 화면. 부대는 NATO 부대 기호(`scripts/unit_symbol.gd`)로 그린다.
+- `scripts/battle_view_3d.gd`: 3D 판 화면 (시제품). "3D 보기" 단추나 F3으로 켠다. 계산은 그대로 두고 그리기만 3D로 한다. 부대는 위에서 본 그림(`assets/units/`)을 받침 위에 눕힌 말로 보여 주고, 박격포탄은 포물선으로 날아가 터진다. 왼쪽 클릭 선택, 오른쪽 클릭 이동·공격, 왼쪽 끌기 화면 이동, 오른쪽 끌기 돌리기, 휠 확대·축소.
 - `assets/fonts/`: 한글 글꼴 Pretendard (SIL Open Font License 1.1, `OFL-Pretendard.txt`).
 - `tests/`: 헤드리스 테스트.
 
@@ -65,4 +66,10 @@ godot --headless -s tests/run_tests.gd
 
 ```sh
 godot --headless -s tools/novice_bench.gd -- easy normal hard
+```
+
+3D 판 화면 스크린샷 (화면 없는 서버에서는 xvfb와 opengl3 드라이버가 필요하다):
+
+```sh
+xvfb-run -a -s "-screen 0 1280x860x24" godot --rendering-driver opengl3 -s tools/shot_3d.gd -- /tmp/shots
 ```

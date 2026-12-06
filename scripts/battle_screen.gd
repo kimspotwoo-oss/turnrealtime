@@ -136,6 +136,10 @@ var _difficulty_button: Button
 var _orders_button: Button
 var _terrain_tex: ImageTexture
 var _camera: Camera2D
+## 3D 판 화면 (시제품). 켜면 2D 지도를 덮고, 오른쪽 칸과 위 단추는 그대로 쓴다.
+var view_3d := false
+var _view3d: BattleView3D
+var _view3d_button: Button
 
 var _top_label: Label
 var _hint_label: Label
@@ -156,6 +160,13 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_camera = Camera2D.new()
 	add_child(_camera)
+	var view_layer := CanvasLayer.new()
+	view_layer.layer = 1
+	add_child(view_layer)
+	_view3d = BattleView3D.new()
+	_view3d.screen = self
+	_view3d.visible = false
+	view_layer.add_child(_view3d)
 	_build_ui()
 	load_stage(STAGE)
 
@@ -175,6 +186,18 @@ func load_stage(path: String) -> void:
 	var fit := minf(1.0, minf(room.x / map_px.x, room.y / map_px.y))
 	_camera.zoom = Vector2(fit, fit)
 	_camera.position = map_px / 2.0 + Vector2(150, -20) / fit
+	if _view3d != null:
+		_view3d.set_battle(battle)
+	_refresh_ui()
+	queue_redraw()
+
+
+## 3D 판 화면을 켜고 끈다 (F3, "3D 보기" 단추).
+func set_view_3d(on: bool) -> void:
+	view_3d = on
+	_view3d.visible = on
+	if _view3d_button != null:
+		_view3d_button.button_pressed = on
 	_refresh_ui()
 	queue_redraw()
 
@@ -229,6 +252,8 @@ func _prune_selection() -> void:
 # --- 입력 ---------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
+	if view_3d and not event is InputEventKey:
+		return
 	if event is InputEventScreenTouch:
 		_on_touch(event)
 	elif event is InputEventScreenDrag:
@@ -267,6 +292,8 @@ func _on_key(event: InputEventKey) -> void:
 			_refresh_ui()
 		KEY_F1:
 			show_all = not show_all
+		KEY_F3:
+			set_view_3d(not view_3d)
 		KEY_O:
 			show_orders = not show_orders
 		KEY_V:
@@ -1218,6 +1245,7 @@ func _draw_line_points(points: PackedVector2Array, color: Color, width: float, d
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
+	layer.layer = 2
 	add_child(layer)
 	var top := HBoxContainer.new()
 	top.position = Vector2(8, 8)
@@ -1233,6 +1261,8 @@ func _build_ui() -> void:
 	_orders_button.toggle_mode = true
 	_vision_button = _button(top, "시야 보기", func(): show_vision = not show_vision; _refresh_ui(); queue_redraw())
 	_vision_button.toggle_mode = true
+	_view3d_button = _button(top, "3D 보기", func(): set_view_3d(not view_3d))
+	_view3d_button.toggle_mode = true
 	_build_context(layer)
 	_top_label = Label.new()
 	top.add_child(_top_label)
@@ -1426,7 +1456,7 @@ func _refresh_context() -> void:
 		if u.is_alive() and is_shown(u):
 			units.append(u)
 	# 지점을 찍는 중이거나 끄는 중에는 지도를 가리지 않게 숨긴다.
-	_ctx.visible = not units.is_empty() and mode == Mode.SELECT and _path_unit == null and _place_start == null and _drag_start == null
+	_ctx.visible = not view_3d and not units.is_empty() and mode == Mode.SELECT and _path_unit == null and _place_start == null and _drag_start == null
 	if not _ctx.visible:
 		return
 	var own := _own_selected()
